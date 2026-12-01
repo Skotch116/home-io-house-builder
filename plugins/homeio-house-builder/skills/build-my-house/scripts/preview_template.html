@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { --bg: #eef1f4; --panel: rgba(255,255,255,.82); --ink: #1c1d1f; --muted: #5d6066; --line: rgba(0,0,0,.12); --accent: #b86a00; --on-accent: #fff; --warn: #9a3412; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14161a; --panel: rgba(30,32,37,.82); --ink: #f2f2f3; --muted: #a3a6ad; --line: rgba(255,255,255,.16); --accent: #f0a53a; --on-accent: #1c1d1f; --warn: #fdba74; } }
+  :root[data-theme="dark"] { --bg: #14161a; --panel: rgba(30,32,37,.82); --ink: #f2f2f3; --muted: #a3a6ad; --line: rgba(255,255,255,.16); --accent: #f0a53a; --on-accent: #1c1d1f; --warn: #fdba74; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; }
+  #view canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  .bar { position: fixed; left: 16px; right: 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+  .bar > * { pointer-events: auto; }
+  #top { top: 16px; justify-content: space-between; }
+  #bottom { bottom: 16px; justify-content: center; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 10px 16px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .seg { display: flex; padding: 4px; gap: 2px; border-radius: 999px; }
+  button { font: inherit; color: var(--ink); background: transparent; border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #get { background: var(--accent); color: var(--on-accent); font-weight: 600; padding: 11px 20px; }
+  #problems { position: fixed; left: 16px; bottom: 84px; max-width: min(460px, calc(100vw - 32px)); max-height: 40vh; overflow: auto; font-size: 13px; }
+  #problems b { color: var(--warn); }
+  #problems ul { margin: 6px 0 0; padding-left: 18px; }
+  #how { position: fixed; right: 16px; bottom: 84px; max-width: min(360px, calc(100vw - 32px)); font-size: 13px; display: none; }
+  #how ol { margin: 6px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div class="bar" id="top">
+  <div class="card"><h1 id="name"></h1><div class="sub" id="facts"></div></div>
+  <button id="get" class="card">Download for Home.io</button>
+</div>
+<div class="card" id="problems" hidden></div>
+<div class="card" id="how"><b>Open it in Home.io</b><ol><li>Send the downloaded file to your iPhone, iPad or Mac (AirDrop, Files or Mail).</li><li>Open it and choose Home.io. It asks before adding the house.</li><li>Your accessories go to their rooms by name. Move any that land wrong in Edit Model.</li></ol></div>
+<div class="bar" id="bottom"><div class="card seg" id="floors" role="group" aria-label="Floor shown"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>/*BUILDER*/</script>
+<script>
+(function () {
+  const SPEC = /*SPEC*/null;
+  const H = globalThis.HomeioHouse, model = H.build(SPEC);
+  document.getElementById('name').textContent = model.name;
+  document.getElementById('facts').textContent = `${model.stats.rooms} rooms · ${model.floors.length} floor${model.floors.length > 1 ? 's' : ''} · drag to turn, pinch or scroll to zoom`;
+  if (model.problems.length) {
+    const p = document.getElementById('problems'); p.hidden = false;
+    p.innerHTML = '<b>To fix before it goes to Home.io</b><ul>' + model.problems.map(t => '<li>' + t.replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;') + '</li>').join('') + '</ul>';
+  }
+
+  // ---- pictures drawn here that stand in for Home.io's own textures (the app paints its real ones on)
+  function picture(kind, color) {
+    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+    g.fillStyle = color; g.fillRect(0, 0, 256, 256);
+    const line = (x0, y0, x1, y1, a, w) => { g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = w || 2; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+    const speck = (n, a) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? 0 : 255},${Math.random() < .5 ? 0 : 255},${Math.random() < .5 ? 0 : 255},${a * Math.random()})`; g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); } };
+    let size = 1;
+    if (kind === 'siding') { for (let y = 0; y < 256; y += 32) { line(0, y, 256, y, .22, 3); g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(0, y + 3, 256, 6); } size = 1.2; }
+    else if (kind === 'brick' ) { for (let r = 0; r < 8; r++) { line(0, r * 32, 256, r * 32, .3, 3); for (let x = (r % 2) * 32; x < 256; x += 64) line(x, r * 32, x, r * 32 + 32, .3, 3); } speck(900, .12); size = 0.6; }
+    else if (kind === 'stone') { for (let r = 0; r < 4; r++) { line(0, r * 64, 256, r * 64, .3, 3); for (let x = (r % 2) * 50 + 20; x < 256; x += 100) line(x, r * 64, x, r * 64 + 64, .3, 3); } speck(1500, .14); size = 1.2; }
+    else if (kind === 'stucco' || kind === 'concrete') { speck(2600, .07); size = 2; }
+    else if (kind === 'grass') { speck(5000, .16); size = 3; }
+    else if (kind.startsWith('roof')) { for (let r = 0; r < 8; r++) { line(0, r * 32, 256, r * 32, .35, 3); for (let x = (r % 2) * 20; x < 256; x += 40) line(x, r * 32, x, r * 32 + 32, .18, 2); } speck(1800, .10); size = 1.3; }
+    else if (kind.includes('tile') || kind === 'checkerboard') { for (let k = 0; k <= 256; k += 64) { line(k, 0, k, 256, .18, 2); line(0, k, 256, k, .18, 2); } size = kind === 'hex_tile' ? 0.5 : 1.2; }
+    else if (kind.startsWith('carpet')) { speck(4000, .06); size = 1; }
+    else { for (let x = 0; x < 256; x += 32) { line(x, 0, x, 256, .16, 2); line(x + 16, (x * 7) % 256, x + 16, (x * 7) % 256 + 1, 0); } for (let x = 0; x < 256; x += 32) line(x, (x * 5) % 200 + 20, x + 32, (x * 5) % 200 + 20, .14, 2); speck(700, .05); size = 1.3; }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / size, 1 / size); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+    return t;
+  }
+  const mats = {};
+  for (const [name, m] of Object.entries(model.materials)) {
+    const kind = m.texture || (name.startsWith('Floor_') ? name.slice(6) : null);
+    mats[name] = new THREE.MeshStandardMaterial({ color: kind ? 0xffffff : m.color, map: kind ? picture(kind, m.color) : null, roughness: m.rough, metalness: 0,
+      transparent: m.opacity < 1, opacity: m.opacity, side: THREE.DoubleSide, depthWrite: m.opacity >= 1 });
+  }
+
+  const holder = document.getElementById('view');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  holder.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const dark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  const sky = () => { scene.background = new THREE.Color(dark() ? 0x1b2330 : 0xcfe3f5); };
+  sky(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { sky(); draw(); });
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f80, 0.75));
+  const sun = new THREE.DirectionalLight(0xfff4e0, 0.95);
+  const lo = model.box.lo, hi = model.box.hi, mid = new THREE.Vector3((lo[0] + hi[0]) / 2, 1.2, (lo[2] + hi[2]) / 2), span = Math.max(hi[0] - lo[0], hi[2] - lo[2]);
+  sun.position.set(mid.x + span * 0.5, span * 0.9, mid.z + span * 0.7); sun.target.position.copy(mid); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048); const sc = sun.shadow.camera; sc.left = sc.bottom = -span * 0.7; sc.right = sc.top = span * 0.7; sc.far = span * 4; sun.shadow.bias = -0.0005;
+  scene.add(sun, sun.target);
+
+  const groups = {};
+  for (const m of model.meshes) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(m.nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(m.uv, 2)); g.setIndex(m.idx);
+    const mesh = new THREE.Mesh(g, mats[m.mat]); mesh.castShadow = m.mat !== 'Glass'; mesh.receiveShadow = true;
+    (groups[m.group] = groups[m.group] || new THREE.Group()).add(mesh);
+  }
+  for (const g of Object.values(groups)) scene.add(g);
+
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
+  camera.position.set(mid.x + span * 0.55, span * 0.6, mid.z + span * 0.85);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.target.copy(mid); controls.maxPolarAngle = Math.PI / 2 - 0.03; controls.minDistance = 3; controls.maxDistance = span * 3; controls.update();
+  let queued = false;
+  function draw() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; renderer.render(scene, camera); }); }
+  controls.addEventListener('change', draw);
+  function size() { const w = holder.clientWidth, h = holder.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); draw(); }
+  addEventListener('resize', size); size();
+
+  // ---- Whole House, or a floor with everything over it taken away
+  const seg = document.getElementById('floors'), names = ['Whole House'].concat(model.floors.map(f => f.name));
+  function show(k) {
+    model.floors.forEach((f, i) => { if (groups[f.group]) groups[f.group].visible = k === 0 || i < k; });
+    if (groups.Roof) groups.Roof.visible = k === 0;
+    [...seg.children].forEach((b, i) => b.setAttribute('aria-pressed', i === k));
+    draw();
+  }
+  names.forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => show(i); seg.appendChild(b); });
+  show(0);
+
+  document.getElementById('get').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([H.homeio(model)], { type: 'application/octet-stream' }));
+    a.download = model.fileName.replace(/\.usdz$/, '.homeio'); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    document.getElementById('how').style.display = 'block';
+  };
+  window.__homeio = { model, show };
+})();
+</script>
+</body>
+</html>

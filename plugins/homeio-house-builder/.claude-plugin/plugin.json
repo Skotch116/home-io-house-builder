@@ -1,0 +1,10 @@
+{
+  "name": "homeio-house-builder",
+  "description": "Build a 3D model of your own house for the Home.io smart-home app from floor plans, photos or a description. No 3D software needed.",
+  "version": "0.2.0",
+  "author": {
+    "name": "Home.io"
+  },
+  "homepage": "https://github.com/Skotch116/home-io-house-builder",
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "home-io",
+  "description": "Plugins for Home.io, the app that shows your smart home live on a 3D model of your home",
+  "owner": {
+    "name": "Home.io"
+  },
+  "plugins": [
+    {
+      "name": "homeio-house-builder",
+      "source": "./plugins/homeio-house-builder",
+      "description": "Build a 3D model of your own house for Home.io from floor plans, photos or a description. No 3D software needed."
+    }
+  ]
+}
